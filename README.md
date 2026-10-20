@@ -2,7 +2,7 @@
 
 输入小说**目录页 URL**，自动解析目录、抓取正文、导出整本 TXT 的安卓应用。
 
-当前版本：**v1.0.22（build 23）**，以 [version.properties](version.properties) 为准；每次发布都会同步更新本文件的「版本记录」。
+当前版本：**v1.0.23（build 24）**，以 [version.properties](version.properties) 为准；每次发布都会同步更新本文件的「版本记录」。
 
 ## 功能特性
 
@@ -51,7 +51,7 @@
 | `├─ LogActivity.java` / `Logger.java` | 运行日志查看、导出与统一日志 |
 | `├─ NovelResult.java` / `ChapterInfo.java` | 数据结构 |
 | `parser-test/` | 解析器本地仿真测试 |
-| `├─ FixtureServer.java` | 本地夹具站（site1~site7），`http://localhost:18091` |
+| `├─ FixtureServer.java` | 本地夹具站（site1~site17），`http://localhost:18091` |
 | `├─ TestParser.java` | 断言集（目录合并、排序、分页、去重、动态正文兜底等） |
 | `├─ *.html` | 真实站点离线样本与夹具页 |
 | `build.ps1` | 一键构建：递增版本号 → 编译 → 输出 `builds/novel-downloader-vX.Y.Z-bN.apk` |
@@ -89,6 +89,13 @@ java -cp "parser-test\out;parser-test\jsoup-1.18.3.jar" TestParser
 
 ## 版本记录
 
+### v1.0.23（build 24）
+- 新增**分页链接无文字的“数字分页”识别**（biququ 等镜像站）：目录翻页链接常是只有图标、无文字、URL 形如 `/index/book/2/` 或 `?page=2` 的页码链接，原逻辑因文案匹配不到而提前结束，现按“当前页号+1”的同模板链接续抓（要求前后页成对出现，或该链接带 next/more 图标类名，避免误判）
+- 新增**“查看目录”入口跟随**（zhaobiqu 等站）：书目落地页只列“最新章节”，完整目录在同站另一页，入口文案为「查看目录 / 查看全部目录 / 章节列表」等，现纳入目录翻页触发词，自动补全整本目录
+- 修复**目录页夹带推荐/标签/工具栏杂链**（游人小说）：目录分组评分改为按“章节标题特征条数”选组，`/tags/` 等 255 条杂链不再压过 119 条真实章节；并按章节目录分组自动剔除推荐/标签/正序倒序切换等杂链
+- 过滤站内“版权投诉/如果此书侵犯了您的权益”等公告行，不再混入正文
+- 仿真测试新增站点 16（图标数字分页）、站点 17（查看目录跟随）夹具，共 96 项断言全部通过；另对 biququ（291 章）、zhaobiqu（941 章）、游人小说（323 章）三个真实站点做了端到端实测，目录完整、正文无重复
+
 ### v1.0.22（build 23）
 - 修复**正文被 base64 加密塞进 `<script>` 的站点只下载到第一页且内容为空**（游人小说 yourenxsw 等 shu 模板）：静态抽取时 `<script>` 被剔除导致正文为空，现直接识别 `qsbs.bb('...')` 等调用并 base64 解密还原正文，无需走 WebView 渲染
 - 修复**分页 URL 藏在 JS 变量里（无可见「下一页」链接）的站点无法翻页**（游人小说等）：静态 `<a>` 找不到分页时，扫描 `<script>` 字符串字面量（如 `var hhekgsv='/chapter/xxx/yyy_1.html'`），经同章节分页结构校验后作为下一页 URL
@@ -122,7 +129,7 @@ java -cp "parser-test\out;parser-test\jsoup-1.18.3.jar" TestParser
 ## 相关文件
 
 - `novel-downloader.html` + `cors-proxy.py`：早期**网页版**工具（仓库历史遗留文件，与 App 功能独立）
-- `小说下载器.apk`：仓库根目录保留的最新 APK，方便手机直接安装
+- 最新 APK 见 `builds/` 目录（不入库），或按上文「构建」自行打包
 
 ## 免责声明
 

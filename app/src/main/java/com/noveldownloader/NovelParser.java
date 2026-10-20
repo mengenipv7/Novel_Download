@@ -13,6 +13,7 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -60,7 +61,8 @@ public class NovelParser {
     private static final Set<String> TOC_NEXT_WORDS = new HashSet<>(Arrays.asList(
             "下一页", "下页", "后一页", "后页", "下一頁", "nextpage", "next",
             "查看更多", "更多章节", "查看更多章节", "展开更多", "加载更多", "显示更多", "更多",
-            "查看全部", "查看全部章节", "全部章节", "查看完整目录", "完整目录", "展开全部"));
+            "查看全部", "查看全部章节", "全部章节", "查看完整目录", "完整目录", "展开全部",
+            "查看目录", "查看全部目录", "全部目录", "查看章节列表", "章节列表", "章节目录", "阅读目录"));
 
     /** 章节正文翻页链接（strip 后全等匹配） */
     private static final Set<String> CHAPTER_NEXT_WORDS = new HashSet<>(Arrays.asList(
@@ -82,6 +84,8 @@ public class NovelParser {
             Pattern.compile("未完待续"),
             Pattern.compile("继续阅读(后面|精彩|请)"),
             Pattern.compile("智能功能"),
+            Pattern.compile("如果此书侵犯.{0,6}权益"),
+            Pattern.compile("版权投诉"),
             Pattern.compile("请关闭.{0,15}模式"),
             Pattern.compile("请勿(开启|使用).{0,10}(阅读|畅读|小说)模式"),
             Pattern.compile("否则将导致章节内容缺失"),
@@ -204,6 +208,7 @@ public class NovelParser {
         List<ChapterInfo> chapters = dedupeChapters(all);
         sortChapters(chapters);
         chapters = removeTitleDups(chapters);
+        chapters = pruneNonChapter(chapters);
         Logger.i(TAG, "目录解析完成: 共 " + chapters.size() + " 章 (抓取 " + pageNo
                 + " 页, 去重前 " + all.size() + " 条)");
         if (chapters.isEmpty()) throw new IOException("未能在目录页识别到章节链接，请确认地址是否为目录页");
@@ -223,6 +228,33 @@ public class NovelParser {
 
     private static final java.util.regex.Pattern CN_CHAPTER_NUM =
             java.util.regex.Pattern.compile("第\\s*([0-9０-９]{1,7}|[零一二三四五六七八九十百千万两]+)\\s*[章节回篇]");
+
+    /** 章节标题特征：第N章/回/节、纯数字序号、序章/番外等，用于剔除目录里的推荐/标签/工具栏杂链 */
+    private static final java.util.regex.Pattern CHAPTER_LIKE = java.util.regex.Pattern.compile(
+            "^\\s*第\\s*([0-9０-９]{1,7}|[零一二三四五六七八九十百千万两]+)\\s*[章节回篇集话卷]"
+                    + "|^\\s*[0-9０-９]{1,5}\\s*[\\.、,，:：\\s]"
+                    + "|^\\s*(序章|序言|楔子|引子|前言|后记|尾声|终章|番外|外传|正文|作品相关|上架感言)");
+
+    static boolean isChapterLikeTitle(String t) {
+        return t != null && CHAPTER_LIKE.matcher(t).find();
+    }
+
+    /**
+     * 目录页常夹带“推荐/标签/正序倒序切换/书单”等杂链，被并进章节列表。
+     * 当章节标题明显以“第N章”为主（≥60%）时，剔除不符合章节特征的杂链。
+     */
+    static List<ChapterInfo> pruneNonChapter(List<ChapterInfo> chapters) {
+        if (chapters.size() < 10) return chapters;
+        int like = 0;
+        for (ChapterInfo c : chapters) if (isChapterLikeTitle(c.title)) like++;
+        if (like < 10 || like < chapters.size() * 6 / 10) return chapters;
+        List<ChapterInfo> kept = new ArrayList<>();
+        for (ChapterInfo c : chapters) if (isChapterLikeTitle(c.title)) kept.add(c);
+        if (kept.size() < chapters.size()) {
+            Logger.i(TAG, "剔除目录杂链 " + (chapters.size() - kept.size()) + " 条（推荐/标签/工具栏等）");
+        }
+        return kept;
+    }
 
     /**
      * 目录排序：按章节号升序（稳定排序，同号保持文档顺序），无编号章节置末尾。
@@ -441,10 +473,19 @@ public class NovelParser {
             groups.computeIfAbsent(dirOf(c.url), k -> new ArrayList<>()).add(c);
         }
         List<ChapterInfo> bestGroup = null;
+        int bestLike = -1, bestSize = -1;
         for (List<ChapterInfo> g : groups.values()) {
-            if (bestGroup == null || g.size() > bestGroup.size()) bestGroup = g;
+            int like = 0;
+            for (ChapterInfo c : g) if (isChapterLikeTitle(c.title)) like++;
+            // 优先选“章节特征链接最多”的组：能把同一页面里的推荐/标签/工具栏等
+            // 条数更多的杂链组排除（如落地页 /tags/ 255 条压过章节组 119 条）
+            if (like > bestLike || (like == bestLike && g.size() > bestSize)) {
+                bestLike = like;
+                bestSize = g.size();
+                bestGroup = g;
+            }
         }
-        if (bestGroup != null && bestGroup.size() >= 5 && bestGroup.size() >= list.size() / 2) {
+        if (bestGroup != null && bestLike >= 5 && bestGroup.size() >= 5 && bestGroup.size() >= list.size() / 2) {
             Logger.i(TAG, "识别章节目录组: " + dirOf(bestGroup.get(0).url) + " 共 " + bestGroup.size() + " 条");
             return bestGroup;
         }
@@ -488,7 +529,94 @@ public class NovelParser {
                 return href;
             }
         }
+        // 分页链接常为无文字的图标/纯数字（如 /index/book/2/、?page=2），文案匹配不到，
+        // 用“当前页号+1”的同模板链接兜底
+        return findNumericNextTocPage(doc, currentUrl);
+    }
+
+    /**
+     * 数字式目录分页兜底：把当前 URL 的页号部分抽成模板，在页面里找“页号 = 当前页号+1”
+     * 的同模板链接。仅当页面里至少出现 2 个数字分页链接（前/后页成对）时才采用，
+     * 避免把“章节目录式 URL”（/chapter/123/456/）之类误当分页。
+     * 支持的页号结构：/N/ 、[-_]N.html 、?page=N / ?p=N / ?pageno=N。
+     */
+    private String findNumericNextTocPage(Document doc, String currentUrl) {
+        try {
+            java.net.URI cur = new java.net.URI(currentUrl);
+            String path = cur.getPath() == null ? "" : cur.getPath();
+            String query = cur.getQuery() == null ? "" : cur.getQuery();
+            String host = cur.getHost();
+            if (host == null) return null;
+
+            String pathRe = null;   // 带一个 (\d{1,4}) 捕获组的路径正则
+            long curNum = -1;
+            java.util.regex.Matcher m = Pattern.compile("^(.*/)(\\d{1,4})/$").matcher(path);
+            if (m.matches()) {
+                pathRe = "^" + Pattern.quote(m.group(1)) + "(\\d{1,4})/$";
+                curNum = Long.parseLong(m.group(2));
+            } else if ((m = Pattern.compile("^(.*?[-_])(\\d{1,4})\\.s?html?$").matcher(path)).matches()) {
+                pathRe = "^" + Pattern.quote(m.group(1)) + "(\\d{1,4})\\.s?html?$";
+                curNum = Long.parseLong(m.group(2));
+            }
+
+            String qKey = null;     // query 风格页号键名
+            java.util.regex.Matcher qm = Pattern.compile("(^|&)(page|p|pageno|pagenum)=(\\d{1,4})").matcher(query);
+            if (qm.find()) {
+                qKey = qm.group(2);
+                curNum = Long.parseLong(qm.group(3));
+            }
+            if (curNum < 0) return null;
+            long want = curNum + 1;
+
+            Set<Long> nums = new HashSet<>();
+            Map<Long, String> byNum = new java.util.HashMap<>();
+            Map<Long, Element> anchorByNum = new java.util.HashMap<>();
+            for (Element a : doc.select("a[href]")) {
+                String href = a.absUrl("href");
+                if (href.isEmpty() || href.equals(currentUrl)) continue;
+                try {
+                    java.net.URI h = new java.net.URI(href);
+                    if (!host.equals(h.getHost())) continue;
+                    String hp = h.getPath() == null ? "" : h.getPath();
+                    Long num = null;
+                    if (pathRe != null) {
+                        java.util.regex.Matcher pm = Pattern.compile(pathRe).matcher(hp);
+                        if (pm.matches()) num = Long.parseLong(pm.group(1));
+                    } else if (qKey != null && hp.equals(path)) {
+                        java.util.regex.Matcher hm =
+                                Pattern.compile("(^|&)" + Pattern.quote(qKey) + "=(\\d{1,4})").matcher(
+                                        h.getQuery() == null ? "" : h.getQuery());
+                        if (hm.find()) num = Long.parseLong(hm.group(2));
+                    }
+                    if (num != null) {
+                        nums.add(num);
+                        byNum.putIfAbsent(num, href);
+                        anchorByNum.putIfAbsent(num, a);
+                    }
+                } catch (Exception ignore) {
+                }
+            }
+            // 采用条件（二者其一，避免把“章节目录式 URL / 相邻书目链接”误当分页）：
+            // ① 页面里前后页成对出现（≥2 个页号）；② 首页只有“下一页”图标时，该链接带 next/more 类名
+            if (nums.contains(want)) {
+                Element wantA = anchorByNum.get(want);
+                if (nums.size() >= 2 || looksLikeNextIcon(wantA)) {
+                    String href = byNum.get(want);
+                    Logger.i(TAG, "发现数字分页链接: " + href);
+                    return href;
+                }
+            }
+        } catch (Exception ignore) {
+        }
         return null;
+    }
+
+    /** 分页链接自身或其内部图标是否带 next/more 语义类名（用于无文字的“下一页”图标） */
+    private static boolean looksLikeNextIcon(Element a) {
+        if (a == null) return false;
+        String cls = a.className() == null ? "" : a.className().toLowerCase();
+        if (cls.contains("next") || cls.contains("more")) return true;
+        return a.selectFirst("[class*=next], [class*=more], [id*=next]") != null;
     }
 
     private String extractNovelTitle(Document doc) {
@@ -803,16 +931,20 @@ public class NovelParser {
      * 等调用，把 base64 解成 HTML 后再抽正文。用于游人小说等把正文加密塞进脚本的站点。
      */
     private String decodeScriptContent(Document doc) {
-        Pattern p = Pattern.compile("\\.(?:bb|decode|atob|unescape)\\s*\\(\\s*['\"]([A-Za-z0-9+/=]{16,})['\"]\\s*\\)");
+        // 各站点自定义的解密函数名不一（qsbs.bb / cqeddp.uafkqa / atob …），
+        // 统一匹配 “任意函数( 'base64' )”，用中文占比校验，排除恰好像 base64 的无关字符串
+        Pattern p = Pattern.compile("\\.?[A-Za-z_$][A-Za-z0-9_$]*\\s*\\(\\s*['\"]([A-Za-z0-9+/=]{16,})['\"]\\s*\\)");
         StringBuilder sb = new StringBuilder();
         for (Element sc : doc.select("script")) {
             String code = sc.data();
             if (code == null || code.isEmpty()) continue;
             Matcher m = p.matcher(code);
             while (m.find()) {
+                String b64 = m.group(1);
+                if (b64.length() % 4 != 0) continue;
                 try {
-                    byte[] dec = Base64.getDecoder().decode(m.group(1));
-                    String html = new String(dec, "UTF-8");
+                    String html = new String(Base64.getDecoder().decode(b64), "UTF-8");
+                    if (countCjk(html) < 4) continue;
                     sb.append(html);
                 } catch (Exception ignore) {
                 }
@@ -822,6 +954,15 @@ public class NovelParser {
         Document tmp = Jsoup.parse(sb.toString());
         String t = extractText(tmp.body());
         return t.isEmpty() ? null : t;
+    }
+
+    private static int countCjk(String s) {
+        int n = 0;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c >= 0x4E00 && c <= 0x9FFF) n++;
+        }
+        return n;
     }
 
     /** 静态正文是否缺失到需要浏览器渲染兜底（命中站点提示页特征，或内容明显过短） */

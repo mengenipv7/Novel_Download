@@ -59,6 +59,10 @@ public class FixtureServer {
         buildSite11();
         buildSite12();
         buildSite13();
+        buildSite14();
+        buildSite15();
+        buildSite16();
+        buildSite17();
 
         HttpServer server = HttpServer.create(new InetSocketAddress(PORT), 0);
         server.createContext("/", exchange -> {
@@ -584,5 +588,139 @@ public class FixtureServer {
                         + "</div>"
                         + "<script>var hhekgsv='/site13/html/enc2.html';var lkldeh='/site13/html/enc1.html';</script>"
                         + "</body></html>", "utf-8"));
+    }
+
+    // ===== 站点14：31小说网模式——自定义函数名解密(base64) + 阅读模式提示 + 脚本变量分页(空next链接) =====
+    static void buildSite14() {
+        PAGES.put("/site14/book/index.html", new Page(
+                "<html><head><meta charset=\"utf-8\"><title>31小说网</title></head><body><h1>31小说网</h1>"
+                        + "<div><a href=\"/site14/bfgv/c1.html\">第1章</a></div>"
+                        + "<div><a href=\"/site14/bfgv/c2.html\">第2章</a></div>"
+                        + "</body></html>", "utf-8"));
+
+        String p1 = "<p>晏之瑜熬夜看完了某单机乙女游戏的共通线后，竟直接穿进了游戏。</p>"
+                + "<p>系统：亲亲，想回到现代就必须打通游戏的每条个人线哦。</p>";
+        String p2 = "<p>她就不信了，这辈子还不能he了吗？</p>"
+                + "<p>打遍be结局的女人绝不服输。</p>";
+        String b64p1 = Base64.getEncoder().encodeToString(p1.getBytes(StandardCharsets.UTF_8));
+        String b64p2 = Base64.getEncoder().encodeToString(p2.getBytes(StandardCharsets.UTF_8));
+        String warn = "<p><b>请退出浏览器阅读模式，否则将导致章节内容缺失及无法阅读下一章。</b></p>";
+
+        // 第1页：解密函数名 uafkqa；next 链接为空由脚本注入；分页 URL 只在 var hhekgv 里
+        PAGES.put("/site14/bfgv/c1.html", new Page(
+                "<html><head><meta charset=\"utf-8\"><title>第1章_31小说网</title></head><body class=\"novel_chapter\">"
+                        + "<div class=\"content\"><h1 id=\"chaptername\">第1章（第1页）</h1>"
+                        + "<div class=\"chapter-page-btn\"><ul><li><a class=\"url_next iconfont\"></a></li></ul></div>"
+                        + "<div class=\"txt\" id=\"txt\">" + warn
+                        + "<script>document.writeln(cqeddp.uafkqa('" + b64p1 + "'));</script>"
+                        + warn + "</div>"
+                        + "<div class=\"djkk\"><script>myJs.bookJs1();</script></div></div>"
+                        + "<script>var lastread=1;var tmpbook_url='/history.html';var mybook_url='/mybook.html';"
+                        + "var hhekgv='/site14/bfgv/c1_1.html';</script></body></html>", "utf-8"));
+
+        // 第2页（末页）：hhekgv 指向下一章 c2.html（应被 isSameChapterPage 拒绝）
+        PAGES.put("/site14/bfgv/c1_1.html", new Page(
+                "<html><head><meta charset=\"utf-8\"><title>第1章（第2页）_31小说网</title></head><body class=\"novel_chapter\">"
+                        + "<div class=\"content\"><h1 id=\"chaptername\">第1章（第2页）</h1>"
+                        + "<div class=\"txt\" id=\"txt\">" + warn
+                        + "<script>document.writeln(cqeddp.uafkqa('" + b64p2 + "'));</script>"
+                        + warn + "</div></div>"
+                        + "<script>var tmpbook_url='/history.html';var hhekgv='/site14/bfgv/c2.html';</script>"
+                        + "</body></html>", "utf-8"));
+    }
+
+    // ===== 站点15：目录页夹带推荐/标签/正序倒序切换杂链（游人小说模式），应只留章节 =====
+    static void buildSite15() {
+        StringBuilder li = new StringBuilder();
+        for (int i = 1; i <= 12; i++) {
+            li.append("<li><a href=\"/site15/ch/").append(i).append(".html\">第").append(i).append("章 试炼</a></li>");
+        }
+        PAGES.put("/site15/book/index.html", new Page(
+                "<html><head><meta charset=\"utf-8\"><title>母姐攻略</title></head><body><h1>母姐攻略</h1>"
+                        + "<div class=\"catalog\"><ul>"
+                        + "<li><a href=\"/site15/ch/dx.html\">点击切换正序/倒序</a></li>"
+                        + li
+                        + "</ul></div>"
+                        + "<div class=\"tags\"><a href=\"/tags/1.html\">从初识到热恋需要几日by罗皮皮全文阅读</a>"
+                        + "<a href=\"/tags/2.html\">天斗斗士</a></div>"
+                        + "</body></html>", "utf-8"));
+    }
+
+    // ===== 站点16：目录详情页只列前几章，完整目录在数字分页里，
+    //             且分页链接是无文字的图标（biququ 模式）→ 必须靠“页号+1”跟随 =====
+    static void buildSite16() {
+        // 详情页：只列前 8 章 + “查看更多章节...”入口
+        StringBuilder detail = new StringBuilder();
+        detail.append("<html><head><meta charset=\"utf-8\"><title>图标分页站</title></head><body>");
+        detail.append("<div id=\"info\"><h1>星海孤舟</h1><p>作者：测试</p></div>");
+        detail.append("<div id=\"list\"><ul>");
+        for (int i = 1; i <= 8; i++) {
+            detail.append("<li><a href=\"/site16/ch/").append(i).append(".html\">第").append(i).append("章 远航</a></li>");
+        }
+        detail.append("</ul><a class=\"btn-normal\" href=\"/site16/list/book/1/\">查看更多章节...</a></div>");
+        detail.append("</body></html>");
+        PAGES.put("/site16/book/index.html", new Page(detail.toString(), "utf-8"));
+
+        // 分页目录：每页 8 章，页脚只有无文字的图标分页链接（前后页号成对）
+        int totalPages = 3;
+        for (int pg = 1; pg <= totalPages; pg++) {
+            StringBuilder sb = new StringBuilder();
+            sb.append("<html><head><meta charset=\"utf-8\"><title>星海孤舟</title></head><body>");
+            sb.append("<h2>星海孤舟 章节列表</h2><ul>");
+            for (int i = (pg - 1) * 8 + 1; i <= pg * 8; i++) {
+                sb.append("<li><a href=\"/site16/ch/").append(i).append(".html\">第").append(i).append("章 远航</a></li>");
+            }
+            sb.append("</ul><div class=\"pager\">");
+            if (pg > 1) sb.append("<a href=\"/site16/list/book/").append(pg - 1).append("/\"><i class=\"i-prev\"></i></a>");
+            sb.append("<a href=\"/site16/list/book/").append(pg).append("/\"><i class=\"i-cur\"></i></a>");
+            if (pg < totalPages) sb.append("<a href=\"/site16/list/book/").append(pg + 1).append("/\"><i class=\"i-next\"></i></a>");
+            sb.append("</div></body></html>");
+            PAGES.put("/site16/list/book/" + pg + "/", new Page(sb.toString(), "utf-8"));
+        }
+        // 章节正文
+        for (int i = 1; i <= totalPages * 8; i++) {
+            PAGES.put("/site16/ch/" + i + ".html", new Page(
+                    "<html><head><meta charset=\"utf-8\"><title>第" + i + "章</title></head><body>"
+                            + "<div id=\"content\"><p>第" + i + "章的正文内容，星海孤舟继续远航。"
+                            + "夜色像一层薄薄的墨，落在船舷与桅杆之间，风从遥远的海平线吹来，"
+                            + "把甲板上的灯火吹得忽明忽暗，像是有人在低声诉说着未完的故事。"
+                            + "他扶着冰冷的栏杆站了很久，直到东方泛起一线灰白，才转身走向船舱，"
+                            + "把那半盏凉透的茶一口喝尽，仿佛这样就能把所有的犹疑都咽回心里去。"
+                            + "远处传来钟声，一声，两声，沉沉地压在海面上，久久没有散去。</p></div>"
+                            + "</body></html>", "utf-8"));
+        }
+    }
+
+    // ===== 站点17：书目落地页只列“最新章节”，完整目录在同站另一页，
+    //             入口文案是“查看目录”（zhaobiqu 模式）→ 必须跟随入口补全 =====
+    static void buildSite17() {
+        StringBuilder land = new StringBuilder();
+        land.append("<html><head><meta charset=\"utf-8\"><title>长夜余火</title></head><body>");
+        land.append("<div id=\"info\"><h1>长夜余火</h1><p>作者：爱潜水的乌贼</p></div>");
+        land.append("<div class=\"latest\"><h2>最新章节</h2><ul>");
+        for (int i = 18; i <= 20; i++) {
+            land.append("<li><a href=\"/site17/ch/").append(i).append(".html\">第").append(i).append("章 余火</a></li>");
+        }
+        land.append("</ul><a class=\"btn-mulu\" href=\"/site17/book/catalog.html\">查看目录</a></div>");
+        land.append("</body></html>");
+        PAGES.put("/site17/book/index.html", new Page(land.toString(), "utf-8"));
+
+        StringBuilder cat = new StringBuilder();
+        cat.append("<html><head><meta charset=\"utf-8\"><title>长夜余火 目录</title></head><body>");
+        cat.append("<div id=\"list\"><ul>");
+        for (int i = 1; i <= 20; i++) {
+            cat.append("<li><a href=\"/site17/ch/").append(i).append(".html\">第").append(i).append("章 余火</a></li>");
+        }
+        cat.append("</ul></div></body></html>");
+        PAGES.put("/site17/book/catalog.html", new Page(cat.toString(), "utf-8"));
+
+        for (int i = 1; i <= 20; i++) {
+            PAGES.put("/site17/ch/" + i + ".html", new Page(
+                    "<html><head><meta charset=\"utf-8\"><title>第" + i + "章</title></head><body>"
+                            + "<div id=\"content\"><p>第" + i + "章的正文内容。长夜将至，余火未熄，"
+                            + "灰绿的城墙在夜色里沉默地伏着，像一头疲惫的巨兽，偶尔有风从垛口穿过，"
+                            + "带起细碎的尘，也带起巷子里此起彼伏的咳嗽声与低语。</p></div>"
+                            + "</body></html>", "utf-8"));
+        }
     }
 }

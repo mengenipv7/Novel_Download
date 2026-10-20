@@ -227,6 +227,43 @@ public class TestParser {
         assertTrue("S13 拼接脚本分页第二页", s13.contains("韩信受胯下之辱"), s13);
         assertTrue("S13 不残留脚本提示语", !s13.contains("qsbs") && !s13.contains("writeln"), s13);
 
+        // ===== 站点14：31小说网模式——自定义解密函数名 uafkqa、阅读模式提示、脚本变量分页 =====
+        NovelResult r14 = p.parseNovel("http://localhost:" + FixtureServer.PORT + "/site14/book/index.html", null);
+        assertEq("S14 章节数", 2, r14.chapters.size());
+        String s14 = p.fetchChapterContent(r14.chapters.get(0), null, null);
+        assertTrue("S14 解密(自定义函数名)第一页正文", s14.contains("晏之瑜熬夜看完了某单机乙女游戏"), s14);
+        assertTrue("S14 拼接脚本分页第二页", s14.contains("打遍be结局的女人绝不服输"), s14);
+        assertTrue("S14 去除阅读模式提示", !s14.contains("阅读模式") && !s14.contains("节内容缺失"), s14);
+        assertTrue("S14 不残留脚本代码", !s14.contains("uafkqa") && !s14.contains("writeln"), s14);
+
+        // ===== 站点15：目录混入推荐/标签/正序倒序切换杂链，应被剔除 =====
+        NovelResult r15 = p.parseNovel("http://localhost:" + FixtureServer.PORT + "/site15/book/index.html", null);
+        assertEq("S15 只保留章节数", 12, r15.chapters.size());
+        boolean junk15 = false;
+        for (ChapterInfo c : r15.chapters) {
+            if (c.title.contains("正序") || c.title.contains("倒序") || c.url.contains("/tags/")) junk15 = true;
+        }
+        assertTrue("S15 无推荐/标签/切换杂链", !junk15, "");
+
+        // ===== 站点16：完整目录在“无文字图标”的数字分页里 → 靠页号+1 跟随补全 =====
+        NovelResult r16 = p.parseNovel("http://localhost:" + FixtureServer.PORT + "/site16/book/index.html", null);
+        assertEq("S16 章节数(跟随图标数字分页补全)", 24, r16.chapters.size());
+        assertEq("S16 首章", "第1章 远航", r16.chapters.get(0).title);
+        assertEq("S16 末章", "第24章 远航", r16.chapters.get(23).title);
+        boolean s16ok = true;
+        for (int i = 0; i < 24; i++) {
+            if (!r16.chapters.get(i).title.equals("第" + (i + 1) + "章 远航")) { s16ok = false; break; }
+        }
+        assertTrue("S16 目录顺序完整升序", s16ok, "order mismatch");
+        String s16c = p.fetchChapterContent(r16.chapters.get(23), null, null);
+        assertTrue("S16 末章正文可取", s16c.contains("第24章的正文内容"), s16c);
+
+        // ===== 站点17：落地页仅列最新章节，入口“查看目录”指向完整目录页 → 需跟随补全 =====
+        NovelResult r17 = p.parseNovel("http://localhost:" + FixtureServer.PORT + "/site17/book/index.html", null);
+        assertEq("S17 跟随“查看目录”补全章节数", 20, r17.chapters.size());
+        assertEq("S17 首章", "第1章 余火", r17.chapters.get(0).title);
+        assertEq("S17 末章", "第20章 余火", r17.chapters.get(19).title);
+
         System.out.println("\n=== SUMMARY: " + passed + " passed, " + failed + " failed ===");
         System.exit(failed == 0 ? 0 : 1);
     }
