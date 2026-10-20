@@ -4,6 +4,7 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -57,6 +58,7 @@ public class FixtureServer {
         buildSite10();
         buildSite11();
         buildSite12();
+        buildSite13();
 
         HttpServer server = HttpServer.create(new InetSocketAddress(PORT), 0);
         server.createContext("/", exchange -> {
@@ -545,5 +547,42 @@ public class FixtureServer {
         return "<html><head><meta charset=\"utf-8\"><title>" + vol + " 第" + n + "章 " + sub + "</title></head><body>"
                 + "<div id=\"content\"><p>" + vol + "第" + n + "章内容。" + filler("风云变幻。", 20) + "</p></div>"
                 + "</body></html>";
+    }
+
+    // ===== 站点13：游人小说模式——正文 base64 加密塞进 <script>，分页 URL 放在 JS 变量里 =====
+    static void buildSite13() {
+        PAGES.put("/site13/book/13/index.html", new Page(
+                "<html><head><meta charset=\"utf-8\"><title>游人小说</title></head><body><h1>游人小说</h1>"
+                        + "<div><a href=\"/site13/html/enc1.html\">第1章 加密章</a></div>"
+                        + "</body></html>", "utf-8"));
+
+        String p1Html = "<p>狗子，看着手机在那痴笑什么呢，陪我看会电视。</p>"
+                + "<p>少女淡粉色的薄唇微微张合，音色如涓涓细流般丝滑。</p>"
+                + "<p>这年头哪个正经人还看电视，少烦我。</p>";
+        String p2Html = "<p>别人家小孩放学天天聚一起玩耍、打游戏。</p>"
+                + "<p>最他妈过分的就是看到韩信受胯下之辱时，这家伙非要让我也受一次。</p>";
+        String b64p1 = Base64.getEncoder().encodeToString(p1Html.getBytes(StandardCharsets.UTF_8));
+        String b64p2 = Base64.getEncoder().encodeToString(p2Html.getBytes(StandardCharsets.UTF_8));
+
+        // 第1页：正文加密、无可见“下一页”链接，分页 URL 仅存在于脚本变量 hhekgsv
+        PAGES.put("/site13/html/enc1.html", new Page(
+                "<html><head><meta charset=\"utf-8\"><title>第1章 加密章</title></head><body>"
+                        + "<h1 id=\"chaptername\">第1章</h1>"
+                        + "<div class=\"txt\" id=\"txt\">"
+                        + "<script>document.writeln(qsbs.bb('" + b64p1 + "'));</script>"
+                        + "</div>"
+                        + "<div class=\"chapter-page-btn\"><script>myJs.bookJs1();</script></div>"
+                        + "<script>var hhekgsv='/site13/html/enc1_1.html';var lkldeh='/site13/html/enc1.html';</script>"
+                        + "</body></html>", "utf-8"));
+
+        // 第2页（末页）：hhekgsv 指向下一章 enc2.html（不同章节基名，应被 isSameChapterPage 拒绝）
+        PAGES.put("/site13/html/enc1_1.html", new Page(
+                "<html><head><meta charset=\"utf-8\"><title>第1章 加密章（第2页）</title></head><body>"
+                        + "<h1 id=\"chaptername\">第1章（第2页）</h1>"
+                        + "<div class=\"txt\" id=\"txt\">"
+                        + "<script>document.writeln(qsbs.bb('" + b64p2 + "'));</script>"
+                        + "</div>"
+                        + "<script>var hhekgsv='/site13/html/enc2.html';var lkldeh='/site13/html/enc1.html';</script>"
+                        + "</body></html>", "utf-8"));
     }
 }

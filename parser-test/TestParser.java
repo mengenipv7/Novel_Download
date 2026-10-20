@@ -219,6 +219,14 @@ public class TestParser {
         assertEq("S12 末章为番外(保持原序)", "第1章 番外：后来", r12.chapters.get(20).title);
         assertEq("S12 错序章保持网页位置", "第12章 逆流", r12.chapters.get(16).title);
 
+        // ===== 站点13：游人小说模式——正文 base64 加密、分页 URL 藏在脚本变量里 =====
+        NovelResult r13 = p.parseNovel("http://localhost:" + FixtureServer.PORT + "/site13/book/13/index.html", null);
+        assertEq("S13 章节数", 1, r13.chapters.size());
+        String s13 = p.fetchChapterContent(r13.chapters.get(0), null, null);
+        assertTrue("S13 解密第一页正文", s13.contains("狗子，看着手机在那痴笑什么呢"), s13);
+        assertTrue("S13 拼接脚本分页第二页", s13.contains("韩信受胯下之辱"), s13);
+        assertTrue("S13 不残留脚本提示语", !s13.contains("qsbs") && !s13.contains("writeln"), s13);
+
         System.out.println("\n=== SUMMARY: " + passed + " passed, " + failed + " failed ===");
         System.exit(failed == 0 ? 0 : 1);
     }

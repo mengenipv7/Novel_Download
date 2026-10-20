@@ -10,9 +10,11 @@ import org.jsoup.select.Elements;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -534,7 +536,14 @@ public class NovelParser {
             Element content = findContentElement(doc);
             // 先取分页链接，extractText 会剔除正文内的链接元素，顺序不能反
             String nextUrl = findChapterNextPage(doc, url, tocUrl, chapterBase);
+            // 解密 <script> 里的 base64 正文必须在 extractText 删除 script 之前执行
+            String decoded = decodeScriptContent(doc);
             String text = content == null ? "" : extractText(content);
+            // 游人小说/shu 等模板把正文加密塞进脚本；解码结果更长时采用（普通页 decodeScriptContent 返回 null）
+            if (decoded != null && squeeze(decoded).length() > squeeze(text).length()) {
+                Logger.i(TAG, "《" + chapter.title + "》第" + pageNo + "页正文为脚本加密，已解密");
+                text = decoded;
+            }
 
             // 静态 HTML 里没有正文、或只拿到站点“阅读模式”提示页时，用浏览器内核渲染后再取正文
             if (contentRenderer != null && (content == null || needsRender(text))) {
@@ -789,6 +798,32 @@ public class NovelParser {
         return bestLen > 100 ? best : null;
     }
 
+    /**
+     * 解密 <script> 中的 base64 正文：匹配 .bb('...') / .decode('...') / atob('...')
+     * 等调用，把 base64 解成 HTML 后再抽正文。用于游人小说等把正文加密塞进脚本的站点。
+     */
+    private String decodeScriptContent(Document doc) {
+        Pattern p = Pattern.compile("\\.(?:bb|decode|atob|unescape)\\s*\\(\\s*['\"]([A-Za-z0-9+/=]{16,})['\"]\\s*\\)");
+        StringBuilder sb = new StringBuilder();
+        for (Element sc : doc.select("script")) {
+            String code = sc.data();
+            if (code == null || code.isEmpty()) continue;
+            Matcher m = p.matcher(code);
+            while (m.find()) {
+                try {
+                    byte[] dec = Base64.getDecoder().decode(m.group(1));
+                    String html = new String(dec, "UTF-8");
+                    sb.append(html);
+                } catch (Exception ignore) {
+                }
+            }
+        }
+        if (sb.length() == 0) return null;
+        Document tmp = Jsoup.parse(sb.toString());
+        String t = extractText(tmp.body());
+        return t.isEmpty() ? null : t;
+    }
+
     /** 静态正文是否缺失到需要浏览器渲染兜底（命中站点提示页特征，或内容明显过短） */
     private boolean needsRender(String text) {
         String s = squeeze(text);
@@ -844,7 +879,8 @@ public class NovelParser {
                 return href;
             }
         }
-        return null;
+        // 静态页没有可见的“下一页”链接、分页由脚本注入时，从 <script> 字符串变量里提取
+        return findNextPageFromScripts(doc, currentUrl, chapterBase);
     }
 
     /** 判断目标链接是否为当前章节自身的分页（而非下一章） */
@@ -903,6 +939,40 @@ public class NovelParser {
                 return slash >= 0 ? path.substring(0, slash + 1) + base : base;
             }
             return path;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /**
+     * 静态页没有可见“下一页”链接、分页由脚本注入时，扫描 <script> 里的字符串字面量，
+     * 找出与当前 URL 同章节的分页 URL（如 hhekgsv='/chapter/xxx/yyy_1.html'）。
+     */
+    private String findNextPageFromScripts(Document doc, String currentUrl, String chapterBase) {
+        Pattern quoted = Pattern.compile("['\"]([^'\"]+?\\.s?html?(?:\\?[^'\"]*)?)['\"]");
+        String base = doc.baseUri();
+        for (Element sc : doc.select("script")) {
+            String code = sc.data();
+            if (code == null || code.isEmpty()) continue;
+            Matcher m = quoted.matcher(code);
+            while (m.find()) {
+                String cand = m.group(1).trim();
+                if (cand.isEmpty()) continue;
+                String resolved = resolveUrl(base, cand);
+                if (resolved == null || resolved.equals(currentUrl)) continue;
+                if (isSameChapterPage(currentUrl, resolved, chapterBase)) {
+                    Logger.i(TAG, "从脚本变量识别到分页链接: " + resolved);
+                    return resolved;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static String resolveUrl(String base, String rel) {
+        try {
+            if (rel.startsWith("http://") || rel.startsWith("https://")) return rel;
+            return new java.net.URI(base).resolve(rel).toString();
         } catch (Exception e) {
             return null;
         }
