@@ -2,7 +2,7 @@
 
 输入小说**目录页 URL**，自动解析目录、抓取正文、导出整本 TXT 的安卓应用。
 
-当前版本：**v1.0.23（build 24）**，以 [version.properties](version.properties) 为准；每次发布都会同步更新本文件的「版本记录」。
+当前版本：**v1.0.25（build 26）**，以 [version.properties](version.properties) 为准；每次发布都会同步更新本文件的「版本记录」，并推送到 GitHub。
 
 ## 功能特性
 
@@ -23,7 +23,8 @@
 - GBK / UTF-8 编码自适应；移动端与桌面端 UA 自动重试
 
 ### 下载与导出
-- 3 线程抓取（降低触发站点限流的概率）
+- 多线程并发抓取：**默认 8 线程**，App 首页「并发 N」按钮可在 **4 / 8 / 12 / 16** 档循环切换并记住选择；站点慢/易限流时调低，站点快且稳定时调高以缩短整本耗时
+- 单次网络超时 12s、进度列表刷新节流 300ms，避免慢站点拖死线程池、高并发下频繁重绘
 - 断点续传：导出时自动跳过已有正文的章节，只补抓缺失内容；单章正文缺失不清空其它章节
 - 章节预览、整本导出 TXT、单章存 TXT、运行日志查看与导出、随时取消
 
@@ -69,6 +70,17 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 
 签名说明：release 构建读取 `keystore/keystore.properties` 与 `keystore/release.keystore`；两者**不入库**（见 `.gitignore`），克隆后如需自行签名请自备 keystore。`local.properties`（Android SDK 路径）同样不入库。
 
+## 发布流程（每次更新必做）
+
+每次代码改动并产出新版本，按固定顺序完成以下四步，缺一不可：
+
+1. **递增版本号**：更新 [version.properties](version.properties)（`VERSION_CODE` +1、`VERSION_NAME` 末位 +1），如 `1.0.25 / 26 → 1.0.26 / 27`。
+2. **同步 README**：顶部「当前版本」改为新版本号；功能特性随改动更新（并发档位、超时等参数变化）；在下方「版本记录」最上方新增该版本条目，列出改动与验证结果。
+3. **构建并交付 APK**：产出 `builds/novel-downloader-vX.Y.Z-bN.apk`，用 aapt2 校验版本信息、apksigner 校验 v2 签名后以文件卡片交付。
+4. **提交并推送 GitHub**：提交须包含源码改动、`README.md`、`version.properties`，然后 `git push origin main`，确认远端 HEAD 与本地一致。
+
+> 约定：以上四步对**每一次**更新都生效，不跳过、不攒批。
+
 ## 本地解析器仿真测试
 
 `NovelParser` 不依赖 Android，可脱离手机直接跑断言集：
@@ -88,6 +100,19 @@ java -cp "parser-test\out;parser-test\jsoup-1.18.3.jar" TestParser
 注意：跑测试前先清理占用 **18091** 端口的旧夹具进程，否则新夹具不生效。
 
 ## 版本记录
+
+### v1.0.25（build 26）
+- **多线程下载提速**：并发数由写死的 3 改为可配置，默认 **8**、范围 1–16，首页新增「并发 N」按钮在 4/8/12/16 档循环切换并持久化；线程池按 `min(并发, 章节数)` 自适应
+- 导出时单次网络超时由 20s 降为 **12s**，慢站点不再长时间占住线程；进度列表刷新节流到 300ms（末章必刷），降低高并发下主线程重绘开销
+- WebView 动态正文兜底的脚本注入等待由 1200ms 降为 600ms
+- 全量编译 0 错误、仿真断言 96/96 通过、Release 构建成功、APK v2 签名校验通过
+- 同步 README：顶部版本号、功能特性、版本记录补齐 v1.0.24/v1.0.25，并固化「每次发版四步」流程
+
+### v1.0.24（build 25）
+- **修复一批 bug**：NBSP 反向替换（普通空格被换成 U+00A0 导致空白行误判为正文、导出残留不可见字符）、清空日志出现两行「日志已清空」、旋转重建后章节列表/状态/导出按钮状态全丢失、单章导出只有正文缺标题、下载任务遇 RuntimeException 时进度不递增导致界面永久卡「下载中」、章节 `content` 跨线程可见性
+- 记住上次输入的目录 URL；移除死代码（`normalizeTitle`、`onError`/`onLog` 等）
+- 注释化 `gradle.properties` 中硬编码的本机代理（换机器/代理未启动时不再导致依赖解析失败）；`.gitignore` 补充 `parser-test/real_*.txt`、`debug_result.txt`
+- 仿真断言 96/96 与基线一致，NBSP 修复未破坏既有行为；全量编译 0 错误、Release 构建成功、APK v2 签名校验通过
 
 ### v1.0.23（build 24）
 - 新增**分页链接无文字的“数字分页”识别**（biququ 等镜像站）：目录翻页链接常是只有图标、无文字、URL 形如 `/index/book/2/` 或 `?page=2` 的页码链接，原逻辑因文案匹配不到而提前结束，现按“当前页号+1”的同模板链接续抓（要求前后页成对出现，或该链接带 next/more 图标类名，避免误判）
