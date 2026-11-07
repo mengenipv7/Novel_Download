@@ -7,7 +7,6 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.method.ScrollingMovementMethod;
-import android.view.View;
 import android.widget.Button;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -23,7 +22,6 @@ public class ChapterPreviewActivity extends Activity {
     private final NovelParser parser = new NovelParser();
 
     private ChapterInfo chapter;
-    private volatile boolean loading = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -58,7 +56,6 @@ public class ChapterPreviewActivity extends Activity {
     }
 
     private void loadContent() {
-        loading = true;
         tvStatus.setText("正在加载正文...");
         btnDownload.setEnabled(false);
         new Thread(() -> {
@@ -70,14 +67,12 @@ public class ChapterPreviewActivity extends Activity {
                 handler.post(() -> {
                     tvStatus.setText("加载失败: " + e.getMessage());
                     btnDownload.setEnabled(false);
-                    loading = false;
                 });
             }
         }).start();
     }
 
     private void showContent(String content) {
-        loading = false;
         tvBody.setText(content);
         tvStatus.setText(content.length() + " 字");
         btnDownload.setEnabled(true);
@@ -102,7 +97,8 @@ public class ChapterPreviewActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == WRITE_CHAPTER_CODE && resultCode == RESULT_OK && data != null) {
             Uri uri = data.getData();
-            String content = chapter.content;
+            // 单章导出也要带上章节标题（原来只写正文，导出的 TXT 没有标题）
+            String content = FileExporter.buildChapterText(chapter);
             tvStatus.setText("正在写出...");
             new Thread(() -> {
                 try {

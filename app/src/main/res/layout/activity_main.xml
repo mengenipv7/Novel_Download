@@ -179,6 +179,18 @@
             android:textColor="#6D28D9"
             android:textSize="12sp" />
         <TextView
+            android:id="@+id/btnThreads"
+            android:layout_width="wrap_content"
+            android:layout_height="34dp"
+            android:layout_marginStart="8dp"
+            android:gravity="center"
+            android:background="@drawable/bg_chip"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:text="并发 8"
+            android:textColor="#6D28D9"
+            android:textSize="12sp" />
+        <TextView
             android:id="@+id/tvSavePath"
             android:layout_width="0dp"
             android:layout_height="wrap_content"

@@ -40,9 +40,14 @@ public class LogActivity extends Activity {
         Button btnClear = findViewById(R.id.btnClearLog);
         Button btnBack = findViewById(R.id.btnBack);
         btnClear.setOnClickListener(v -> {
+            // Logger.clear() 会同步通过 listener 追加一条"日志已清空"（该追加是异步 post）。
+            // 先注销 listener，避免它随后又 post 一次导致同一行出现两遍；
+            // 清空后直接用当前 buffer（仅含那一条）重建文本，保证只显示一行。
+            Logger.removeListener(listener);
             Logger.clear();
-            tvLog.setText("");
-            tvLog.append(Logger.getAll().isEmpty() ? "" : join(Logger.getAll()));
+            tvLog.setText(join(Logger.getAll()));
+            Logger.addListener(listener);
+            scrollToBottom();
         });
         btnBack.setOnClickListener(v -> finish());
 

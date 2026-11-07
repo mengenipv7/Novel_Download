@@ -21,8 +21,8 @@ public class WebViewRenderer implements NovelParser.ContentRenderer {
 
     private static final String TAG = "WebViewRenderer";
 
-    /** onPageFinished 之后再等一会，留给脚本填充正文 */
-    private static final long SETTLE_MS = 1200L;
+    /** onPageFinished 之后再等一会，留给脚本填充正文（并发下载时过长的等待会拖慢整本） */
+    private static final long SETTLE_MS = 600L;
 
     /** 取文字最多的容器，同时带回整页 HTML（分页链接也由脚本注入的站点需要再从 DOM 找分页） */
     private static final String PICK_PAGE_JS =

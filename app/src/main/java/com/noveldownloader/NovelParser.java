@@ -137,6 +137,11 @@ public class NovelParser {
         this.contentRenderer = renderer;
     }
 
+    /** 设置单次连接/读取超时（毫秒）。并发下载时界面层可调短，避免慢站点占住线程拖慢整本 */
+    public void setTimeoutMs(int ms) {
+        if (ms > 0) this.timeoutMs = ms;
+    }
+
     /** 站点把正文替换成“阅读模式/广告屏蔽”提示页的特征 */
     private static final Pattern PLACEHOLDER_PAGE = Pattern.compile(
             "阅读模式|畅读模式|小说模式|章节内容缺失|广告屏蔽|开启浏览器阅读");
@@ -896,10 +901,6 @@ public class NovelParser {
         return best;
     }
 
-    private String normalizeTitle(String t) {
-        return t == null ? "" : t.replaceAll("\\s+", "");
-    }
-
     private Element findContentElement(Document doc) {
         String[] sels = {"#content", "#chaptercontent", ".read-content", ".show-content",
                 "#booktext", "#bookText", "#booktxt", ".novel_content", "#txt", ".read_chapterDetail",
@@ -1152,7 +1153,9 @@ public class NovelParser {
     }
 
     String normalizeText(String raw) {
-        String s = raw.replace('\r', '\n').replace(' ', ' ');
+        // HTML 里的 &nbsp;(U+00A0) 不属于 Java trim()/正则 \s 的空白，先统一成普通空格，
+        // 否则只含 &nbsp; 的空白行会被误判为正文，导出文本也会残留不可见字符
+        String s = raw.replace('\r', '\n').replace('\u00A0', ' ');
         String[] lines = s.split("\n");
         StringBuilder out = new StringBuilder();
         int blank = 0;
